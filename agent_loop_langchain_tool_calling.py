@@ -44,7 +44,48 @@ def apply_discount(price: float, discount_tier: str) -> float:
 
 @traceable(name="Langchain Agent Loop")
 def run_agent(question:str):
-    pass
+    tools = [get_product_price, apply_discount]
+    tools_dict = {tool.name: tool for tool in tools}
+
+    llm = init_chat_model(model=MODEL, temperature=0.3)
+    llm_with_tools = llm.bind_tools(tools)
+
+    print(f"question: {question}")
+    print("=" *60)
+
+    messages = [SystemMessage(
+        content = ("You are a helpful shopping assistant." 
+        "You have access to product catalog tool and a discount tool" 
+        "STRICT RULES:You must follow exactly:" \
+        "1. Never guess or assume any product price." 
+        "You must call get product price first to get real price of the product." \
+        "2. Only call apply discount After you have received a price from get product price."
+        "Pass the exact price returned from get product price do not pass made up number"\
+        "3. Never calculate discount yourself by applying math"\
+        "4. If tier is not given then ask user to which tier to use")
+    ),
+
+    HumanMessage(content=question)
+    ]
+
+    for iteration in range(1,MAX_ITERATIONS+1):
+        print(f"--------Iteration:{iteration}---------")
+
+        ai_message = llm_with_tools.invoke(messages)
+        tool_calls = ai_message.get_tool_calls
+
+        if not tool_calls:
+            print(f"\nFinal Answer:{ai_message.content}")
+            return ai_message.content
+        
+        #process only the First tool call - force one tools call per iteration
+        tool_call = tool_calls[0]
+        tool_name = tool_call.get("name")
+        tool_args = tool_call.get("args", {})
+        tool_call_id = tool_call.get("id")
+
+
+        print(f"Tool Selected: {tool_name} with args: {tool_args}")
 
 if __name__ == "__main__":
     print("Hello Langchain Agnet (.bind_tools)!")
