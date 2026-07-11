@@ -8,7 +8,8 @@ from langchain.tools import tool
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
 MAX_ITERATIONS = 10
-MODEL = "qwen3:1.7b"
+MODEL = "qwen3-1.7b"
+model_provider = "ollama"
 
 #----------------Tools(langchain @tool decorator)----------------
 
@@ -47,7 +48,7 @@ def run_agent(question:str):
     tools = [get_product_price, apply_discount]
     tools_dict = {tool.name: tool for tool in tools}
 
-    llm = init_chat_model(model=MODEL, temperature=0.3)
+    llm = init_chat_model(model=MODEL,  model_provider=model_provider,temperature=0.3)
     llm_with_tools = llm.bind_tools(tools)
 
     print(f"question: {question}")
@@ -72,7 +73,7 @@ def run_agent(question:str):
         print(f"--------Iteration:{iteration}---------")
 
         ai_message = llm_with_tools.invoke(messages)
-        tool_calls = ai_message.get_tool_calls
+        tool_calls = ai_message.tool_calls
 
         if not tool_calls:
             print(f"\nFinal Answer:{ai_message.content}")
@@ -86,6 +87,19 @@ def run_agent(question:str):
 
 
         print(f"Tool Selected: {tool_name} with args: {tool_args}")
+
+        tool_to_use = tools_dict.get(tool_name)
+        if not tool_to_use:
+            raise ValueError(f"Tool '{tool_name}' not found in available tools.")
+        
+        observation = tool_to_use.invoke(tool_args)
+        print(f"Tool Result '{tool_name}': {observation}")
+
+        messages.append(ai_message)
+        messages.append(ToolMessage(content=str(observation),tool_call_id=tool_call_id))
+
+    print("Max iterations reached without a final answer.")
+    return None
 
 if __name__ == "__main__":
     print("Hello Langchain Agnet (.bind_tools)!")
